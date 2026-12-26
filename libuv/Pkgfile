@@ -1,0 +1,23 @@
+# Description: Support library with a focus on asynchronous I/O
+# URL: https://libuv.org/
+# Maintainer: CRUX System Team, core-ports at crux dot nu
+# Arch Maintainer: CRUX-ARM System Team, devel at crux-arm dot nu
+
+name=libuv
+version=1.53.0
+release=1
+source=(https://dist.libuv.org/dist/v$version/$name-v$version.tar.gz
+        libuv-glibc-posix_spawn.patch)
+
+build() {
+    cd $name-v$version
+
+    # glibc < 2.24: posix_spawn() makes every uv_spawn() exit with 127
+    # fixed upstream after 1.53.0 (commit 49b1c064)
+    patch -Np1 -i $SRC/libuv-glibc-posix_spawn.patch
+
+    ./autogen.sh
+    ./configure --prefix=/usr
+    make
+    make DESTDIR=$PKG install
+}

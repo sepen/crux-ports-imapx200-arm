@@ -1,0 +1,58 @@
+From 49b1c064714b412d7f7a2f5e7146c977554e57f9 Mon Sep 17 00:00:00 2001
+From: Jameson Nash <vtjnash@gmail.com>
+Date: Thu, 1 Oct 2026 09:11:00 -0400
+Subject: [PATCH] linux: don't use posix_spawn before glibc 2.24 (#5319)
+
+glibc's fork-based posix_spawn() before the 2.24 (such as CentOS 7,
+circa 2012) rewrite has two problems for libuv:
+
+- It never reports exec() failures: posix_spawn() returns 0 and the
+  child exits with status 127, so uv_spawn() doesn't return UV_ENOENT or
+  UV_EACCES for a missing or non-executable file.
+
+- With POSIX_SPAWN_SETSIGDEF, the child exits with status 127 as soon as
+  sigaction() fails for any signal in the set. The sigfillset() set
+  libuv passes includes SIGKILL, SIGSTOP and bits past _NSIG, so every
+  spawn fails.
+
+Check gnu_get_libc_version() at runtime, as src/unix/thread.c already
+does, and use the fork() path on glibc < 2.24.
+
+Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/unix/process.c | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/src/unix/process.c b/src/unix/process.c
+index c7acb5c978b..d7d0d3a7543 100644
+--- a/src/unix/process.c
++++ b/src/unix/process.c
+@@ -37,6 +37,10 @@
+ #include <paths.h>
+ #include <dlfcn.h>
+ 
++#if defined(__GLIBC__) && !defined(__UCLIBC__)
++#include <gnu/libc-version.h>  /* gnu_get_libc_version() */
++#endif
++
+ #if defined(__PASE__)
+ #define _PATH_DEFPATH "/QOpenSys/pkgs/bin:/QOpenSys/usr/bin:/usr/bin"
+ #elif defined(_AIX)
+@@ -496,6 +500,17 @@ static void uv__spawn_init_posix_spawn(void) {
+ #elif !defined(__ANDROID__)
+   pid_t pid;
+   int status;
++#if defined(__GLIBC__) && !defined(__UCLIBC__)
++  const char* version;
++
++  /* Before glibc 2.24, posix_spawn() does not report exec() failures (it
++   * returns 0 and the child exits with status 127), and it also exits the
++   * child with status 127 if any signal in the sigdefault set can't be reset,
++   * such as SIGKILL. Use fork() there instead. */
++  version = gnu_get_libc_version();
++  if (version[0] == '2' && version[1] == '.' && atoi(version + 2) < 24)
++    return;
++#endif
+ 
+   /* Probe whether vfork()/clone(CLONE_VM) correctly shares the address space,
+    * i.e. a write by the child before _exit() is visible to the parent once it

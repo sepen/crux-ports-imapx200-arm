@@ -1,0 +1,23 @@
+# Description: Portable Foreign Function Interface Library
+# URL: https://sourceware.org/libffi/
+# Maintainer: CRUX System Team, core-ports at crux dot nu
+# Arch Maintainer: Jose Beneyto, sepen at crux-arm dot nu
+
+name=libffi
+version=3.8.3
+release=1
+source=(https://github.com/libffi/libffi/releases/download/v$version/$name-$version.tar.gz)
+
+build() {
+    cd $name-$version
+
+    ./configure --prefix=/usr
+
+    # glibc < 2.34 only provides pthread_atfork() with -lpthread
+    # fixed upstream after 3.8.3 (commit fa90093c8c)
+    LIBS="-lpthread" ./configure --prefix=/usr
+    make
+    make DESTDIR=$PKG install
+
+    rm -r $PKG/usr/share/info
+}

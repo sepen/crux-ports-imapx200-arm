@@ -59,11 +59,11 @@ jobs:
           while IFS='|' read -r name url commit; do
             [ -z "$name" ] && continue
             if [ "$name" = "$ME" ]; then
-              git clone -q --filter=blob:none --single-branch -b "$UPSTREAM_BRANCH" "$url" upstream
+              bash self/.github/scripts/clone-upstream.sh --filter=blob:none --single-branch -b "$UPSTREAM_BRANCH" "$url" upstream
               echo "COMMIT_URL=$commit" >> "$GITHUB_ENV"
               seen=1
             else
-              git clone -q --depth 1 -b "$UPSTREAM_BRANCH" "$url" "up-$name"
+              bash self/.github/scripts/clone-upstream.sh --depth 1 -b "$UPSTREAM_BRANCH" "$url" "up-$name"
               if [ -z "$seen" ]; then prefer+="up-$name "; else other+="up-$name "; fi
             fi
           done <<< "$UPSTREAMS"
